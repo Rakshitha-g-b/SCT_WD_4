@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>To-Do App</title>
+<style>
+  body{font-family:Segoe UI,Arial;background:linear-gradient(135deg,#6a11cb,#2575fc);color:#fff;display:flex;justify-content:center;align-items:flex-start;padding:28px;margin:0}
+  .todo-container{background:rgba(255,255,255,0.07);backdrop-filter:blur(8px);border-radius:14px;padding:18px;width:520px;box-shadow:0 12px 30px rgba(0,0,0,.3)}
+  h1{margin:0 0 10px;font-size:22px;text-align:center}
+  .input-group{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+  input,select,button{padding:10px;border-radius:8px;border:none;font-size:14px}
+  input,select{background:#fff;color:#222}
+  button{background:#2575fc;color:#fff;cursor:pointer}
+  .filter-bar{display:flex;gap:8px;margin-bottom:8px}
+  .filter-bar> *{flex:1}
+  ul{list-style:none;padding:0;margin:0;max-height:280px;overflow:auto}
+  li{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;margin:8px 0;background:rgba(255,255,255,0.08)}
+  li.completed{opacity:.6;text-decoration:line-through}
+  .task-info{flex:1;margin-right:10px}
+  .task-time{font-size:12px;color:#e6e6e6;margin-top:6px}
+  .category{display:inline-block;padding:3px 7px;border-radius:6px;font-size:12px;margin-right:6px;opacity:.95}
+  .cat-General{background:#7b8a9e}
+  .cat-Work{background:#ff6b6b}
+  .cat-Personal{background:#22c55e}
+  .cat-Shopping{background:#ffb020}
+  .priority-high{color:#ff6b6b;font-weight:700}
+  .priority-medium{color:#ffb020;font-weight:700}
+  .priority-low{color:#22c55e;font-weight:700}
+  .actions button{margin-left:6px;padding:6px;border-radius:6px;background:#ff6b6b;color:#fff;border:none;cursor:pointer}
+  .actions button.edit{background:#ffb020}
+  .actions button.complete{background:#22c55e}
+  .progress{background:#333;border-radius:8px;overflow:hidden;margin:8px 0}
+  .progress-bar{height:8px;background:#22c55e;width:0%;transition:width .25s}
+</style>
+</head>
+<body>
+  <div class="todo-container">
+    <h1>✨ To-Do App</h1>
+
+    <div class="input-group">
+      <input id="taskInput" placeholder="Enter task..." />
+      <input id="taskDateTime" type="datetime-local" />
+      <div style="display:flex;gap:8px">
+        <select id="taskCategory">
+          <option>General</option><option>Work</option><option>Personal</option><option>Shopping</option>
+        </select>
+        <select id="taskPriority"><option>Low</option><option>Medium</option><option>High</option></select>
+      </div>
+      <button id="addBtn">Add Task</button>
+    </div>
+
+    <div class="filter-bar">
+      <select id="filter"><option value="all">All</option><option value="completed">Completed</option><option value="pending">Pending</option></select>
+      <select id="sort"><option value="date">Sort by Date</option><option value="priority">Sort by Priority</option></select>
+      <input id="search" placeholder="Search..." />
+    </div>
+
+    <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
+
+    <ul id="taskList"></ul>
+  </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  let tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+
+  const els = {
+    taskInput: document.getElementById('taskInput'),
+    taskDateTime: document.getElementById('taskDateTime'),
+    taskCategory: document.getElementById('taskCategory'),
+    taskPriority: document.getElementById('taskPriority'),
+    addBtn: document.getElementById('addBtn'),
+    taskList: document.getElementById('taskList'),
+    filter: document.getElementById('filter'),
+    sort: document.getElementById('sort'),
+    search: document.getElementById('search'),
+    progressBar: document.getElementById('progressBar'),
+  };
+
+  function saveTasks(){ localStorage.setItem('tasks', JSON.stringify(tasks)); }
+  function genId(){ return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8); }
+  function cssSafe(s){ return String(s).replace(/\s+/g,'').replace(/[^A-Za-z0-9_-]/g,''); }
+
+  function addTask(){
+    const text = els.taskInput.value.trim();
+    if(!text){ alert('Please enter a task'); return; }
+    const t = {
+      id: genId(),
+      text,
+      date: els.taskDateTime.value || '',
+      category: els.taskCategory.value,
+      priority: els.taskPriority.value,
+      completed: false
+    };
+    tasks.push(t);
+    saveTasks(); renderTasks();
+    els.taskInput.value = ''; els.taskDateTime.value = '';
+  }
+
+  function updateProgress(){
+    const total = tasks.length, done = tasks.filter(t => t.completed).length;
+    els.progressBar.style.width = (total ? Math.round(done/total*100) : 0) + '%';
+  }
+
+  function sortComparator(a,b){
+    if(els.sort.value === 'priority'){
+      const order = { High: 1, Medium: 2, Low: 3 };
+      return (order[a.priority]||3) - (order[b.priority]||3);
+    } else {
+      return new Date(a.date || 0) - new Date(b.date || 0);
+    }
+  }
+
+  function renderTasks(){
+    els.taskList.innerHTML = '';
+    const searchVal = els.search.value.toLowerCase();
+    let visible = tasks
+      .filter(t => {
+        if(els.filter.value === 'completed') return t.completed;
+        if(els.filter.value === 'pending') return !t.completed;
+        return true;
+      })
+      .filter(t => t.text.toLowerCase().includes(searchVal));
+
+    visible.sort(sortComparator);
+
+    visible.forEach(t => {
+      const li = document.createElement('li');
+      li.dataset.id = t.id;
+      if(t.completed) li.classList.add('completed');
+
+      const info = document.createElement('div');
+      info.className = 'task-info';
+      const strong = document.createElement('strong'); strong.textContent = t.text;
+      info.appendChild(strong);
+
+      const time = document.createElement('div'); time.className = 'task-time';
+      time.textContent = t.date ? new Date(t.date).toLocaleString() : '';
+      info.appendChild(time);
+
+      const meta = document.createElement('div');
+      const catSpan = document.createElement('span'); catSpan.className = 'category cat-' + cssSafe(t.category); catSpan.textContent = t.category;
+      const priSpan = document.createElement('span'); priSpan.className = 'priority-' + t.priority.toLowerCase(); priSpan.style.marginLeft = '8px'; priSpan.textContent = t.priority;
+      meta.appendChild(catSpan); meta.appendChild(priSpan);
+      info.appendChild(meta);
+
+      const actions = document.createElement('div'); actions.className = 'actions';
+      const btnToggle = document.createElement('button'); btnToggle.dataset.action = 'toggle'; btnToggle.dataset.id = t.id; btnToggle.textContent = t.completed ? '↩' : '✔'; btnToggle.className = 'complete';
+      const btnEdit = document.createElement('button'); btnEdit.dataset.action = 'edit'; btnEdit.dataset.id = t.id; btnEdit.textContent = '✏'; btnEdit.className = 'edit';
+      const btnDel = document.createElement('button'); btnDel.dataset.action = 'delete'; btnDel.dataset.id = t.id; btnDel.textContent = '🗑';
+
+      actions.appendChild(btnToggle); actions.appendChild(btnEdit); actions.appendChild(btnDel);
+      li.appendChild(info); li.appendChild(actions);
+      els.taskList.appendChild(li);
+    });
+
+    updateProgress();
+  }
+
+  // Delegated click handler
+  els.taskList.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button');
+    if(!btn) return;
+    const action = btn.dataset.action;
+    const id = btn.dataset.id;
+    const idx = tasks.findIndex(x => x.id === id);
+    if(idx === -1) return;
+    if(action === 'toggle'){ tasks[idx].completed = !tasks[idx].completed; saveTasks(); renderTasks(); }
+    else if(action === 'edit'){ const nt = prompt('Edit task:', tasks[idx].text); if(nt !== null){ tasks[idx].text = nt.trim() || tasks[idx].text; saveTasks(); renderTasks(); } }
+    else if(action === 'delete'){ if(confirm('Delete this task?')){ tasks.splice(idx,1); saveTasks(); renderTasks(); } }
+  });
+
+  // Events
+  els.addBtn.addEventListener('click', addTask);
+  els.taskInput.addEventListener('keydown', e => { if(e.key === 'Enter') addTask(); });
+  els.filter.addEventListener('change', renderTasks);
+  els.sort.addEventListener('change', renderTasks);
+  els.search.addEventListener('input', renderTasks);
+
+  renderTasks();
+});
+</script>
+</body>
+</html>
